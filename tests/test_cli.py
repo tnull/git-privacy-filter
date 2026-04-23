@@ -59,3 +59,23 @@ def test_no_subcommand_errors_out() -> None:
         main([])
     # argparse exits 2 when required args are missing.
     assert excinfo.value.code == 2
+
+
+def test_prepush_accepts_gits_positional_remote_name_and_url() -> None:
+    """Regression: git invokes the pre-push hook as
+    `<hook> <remote-name> <remote-url>`, feeding the per-ref info on stdin.
+    Our subparser must accept those two positionals or argparse rejects the
+    whole push with exit code 2 before hook.run_prepush() even runs.
+    """
+    called_with: list[object] = []
+
+    def _fake(*args: object, **kwargs: object) -> int:
+        called_with.append((args, kwargs))
+        return 0
+
+    with patch("git_privacy_filter.hook.run_prepush", _fake):
+        exit_code = main(
+            ["prepush", "origin", "git@github.com:tnull/git-privacy-filter.git"]
+        )
+    assert exit_code == 0
+    assert len(called_with) == 1

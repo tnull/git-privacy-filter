@@ -73,6 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
         "prepush",
         help="Pre-push hook entrypoint: scan commits about to be pushed.",
     )
+    # git's pre-push hook contract: argv is `<remote-name> <remote-url>`, and
+    # the per-ref info (local_ref, local_sha, remote_ref, remote_sha) arrives
+    # on stdin. Accept the positional args so argparse doesn't reject them;
+    # the stdin read in hook.run_prepush() is what we actually act on.
+    p.add_argument("remote_name", nargs="?", help=argparse.SUPPRESS)
+    p.add_argument("remote_url", nargs="?", help=argparse.SUPPRESS)
     p.set_defaults(func=_cmd_prepush)
 
     p = sub.add_parser(
