@@ -1,0 +1,48 @@
+name: CI
+
+# Fast feedback: lint + the default (mocked-opf) test suite on every push and
+# PR. Tier-3 real-model tests live in a separate workflow (real-model.yml)
+# because they need the ~2.8 GB opf weights and take ~20 s longer — fine for
+# a nightly, not fine for every push.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  # Cancel stale runs of this workflow on the same ref (PR branch, main push,
+  # …) so force-pushes don't pile up wasted compute.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          # Cache is keyed on uv.lock by default, so a fresh matrix leg
+          # against an unchanged lock reuses downloads.
+
+      - name: Install project (main + test + dev groups)
+        run: uv sync --group test --group dev --python ${{ matrix.python-version }}
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Format check
+        run: uv run ruff format --check
+
+      - name: Mocked-opf tests (tiers 1 + 2)
+        # `-m "not real_model"` matches our pyproject addopts default, but
+        # spelling it out here guards against a config regression.
+        run: uv run pytest -m "not real_model" -v

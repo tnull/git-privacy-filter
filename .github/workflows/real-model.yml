@@ -1,0 +1,77 @@
+name: Real-model tests
+
+# Tier-3: load the actual ~2.8 GB opf model and assert the documented
+# detection behavior for each credential/PII fixture. Nightly (and
+# manually dispatchable) so an upstream opf model change surfaces as a
+# test failure within a day rather than as a silent false-negative in a
+# user's hook.
+
+on:
+  schedule:
+    - cron: "0 3 * * *"  # 03:00 UTC daily
+  workflow_dispatch:
+
+concurrency:
+  group: real-model-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install project (main + test)
+        # --group test (not dev) because this job doesn't lint.
+        run: uv sync --group test
+
+      - name: Compute opf pin from pyproject.toml
+        id: opf-sha
+        # Extract the git rev our [tool.uv.sources].opf is pinned to, so the
+        # model cache key invalidates whenever we bump opf. Not perfect —
+        # HuggingFace model weights can change under a fixed opf commit —
+        # but catches the common case.
+        run: |
+          sha=$(grep -E 'rev = ' pyproject.toml | head -1 | sed -E 's/.*rev = "([0-9a-f]+)".*/\1/')
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "opf pinned at ${sha}"
+
+      - name: Restore cached opf model weights
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.opf/privacy_filter
+          key: opf-model-${{ steps.opf-sha.outputs.sha }}
+
+      - name: Download opf model (first run only)
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          uv run python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              "openai/privacy-filter",
+              allow_patterns=["original/*"],
+              local_dir="/home/runner/.opf/privacy_filter",
+          )
+          PY
+
+      - name: Promote `original/` → top level (first run only)
+        # huggingface_hub drops the files under `original/`; opf's validator
+        # expects them at the top level. Our `doctor` code does this when
+        # opf's own download path runs, but here we downloaded directly.
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          cd ~/.opf/privacy_filter
+          mv original/* .
+          rmdir original
+
+      - name: Real-model tests
+        env:
+          GIT_PRIVACY_FILTER_TEST_DEVICE: cpu
+        run: uv run pytest -m real_model -v
