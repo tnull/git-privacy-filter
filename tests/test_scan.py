@@ -72,3 +72,93 @@ def test_scan_text_passes_input_to_the_redactor_verbatim(
 ) -> None:
     scan_text("line one\nline two\n")
     assert fake_opf_redactor.calls == ["line one\nline two\n"]
+
+
+# ---------------------------------------------------------------------------
+# _load_default_redactor — device selection
+#
+# Regression guards for a CPU-only crash: opf defaults to CUDA on ``OPF()``,
+# which calls ``torch._C._cuda_init()`` and raises ``RuntimeError: Found no
+# NVIDIA driver`` on machines without one. These tests pin that
+# ``_load_default_redactor`` always passes an explicit ``device=`` kwarg so
+# the crash can't recur.
+# ---------------------------------------------------------------------------
+
+
+def test_load_default_redactor_picks_cpu_when_no_cuda(
+    monkeypatch: "__import__('pytest').MonkeyPatch",
+) -> None:
+    import sys
+    import types
+
+    import git_privacy_filter.scan as scan_mod
+
+    captured: dict[str, object] = {}
+
+    def _fake_OPF(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return "fake-opf"
+
+    monkeypatch.setitem(sys.modules, "opf", types.SimpleNamespace(OPF=_fake_OPF))
+    monkeypatch.setitem(
+        sys.modules,
+        "torch",
+        types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: False)),
+    )
+    monkeypatch.delenv("GIT_PRIVACY_FILTER_DEVICE", raising=False)
+
+    result = scan_mod._load_default_redactor()
+
+    assert result == "fake-opf"
+    assert captured == {"device": "cpu"}
+
+
+def test_load_default_redactor_picks_cuda_when_available(
+    monkeypatch: "__import__('pytest').MonkeyPatch",
+) -> None:
+    import sys
+    import types
+
+    import git_privacy_filter.scan as scan_mod
+
+    captured: dict[str, object] = {}
+    monkeypatch.setitem(
+        sys.modules,
+        "opf",
+        types.SimpleNamespace(
+            OPF=lambda **kwargs: captured.update(kwargs) or "fake-opf"
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "torch",
+        types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: True)),
+    )
+    monkeypatch.delenv("GIT_PRIVACY_FILTER_DEVICE", raising=False)
+
+    scan_mod._load_default_redactor()
+
+    assert captured == {"device": "cuda"}
+
+
+def test_load_default_redactor_honors_device_env_var(
+    monkeypatch: "__import__('pytest').MonkeyPatch",
+) -> None:
+    import sys
+    import types
+
+    import git_privacy_filter.scan as scan_mod
+
+    captured: dict[str, object] = {}
+    monkeypatch.setitem(
+        sys.modules,
+        "opf",
+        types.SimpleNamespace(
+            OPF=lambda **kwargs: captured.update(kwargs) or "fake-opf"
+        ),
+    )
+    monkeypatch.setenv("GIT_PRIVACY_FILTER_DEVICE", "mps")
+
+    scan_mod._load_default_redactor()
+
+    assert captured == {"device": "mps"}

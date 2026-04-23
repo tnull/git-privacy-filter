@@ -61,10 +61,23 @@ def _load_default_redactor() -> Any:
     Imported lazily so ``import git_privacy_filter.scan`` stays cheap — in
     particular, so tests and the CLI's ``--help`` don't pay for pulling in
     torch + opf's tokenizer.
+
+    Device selection: opf's own default triggers a full CUDA init on
+    ``OPF()``, which crashes on CPU-only boxes (no driver). We pick the
+    device ourselves: honor ``$GIT_PRIVACY_FILTER_DEVICE`` if set, else use
+    CUDA only when ``torch.cuda.is_available()`` returns True (that call is
+    safe on machines without a driver — it returns False without raising).
     """
+    import os
+
     from opf import OPF  # local import: torch is heavy
 
-    return OPF()
+    device = os.environ.get("GIT_PRIVACY_FILTER_DEVICE")
+    if device is None:
+        import torch
+
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    return OPF(device=device)
 
 
 def get_redactor() -> Any:
