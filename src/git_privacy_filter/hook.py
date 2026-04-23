@@ -1,19 +1,29 @@
-"""End-to-end orchestration: gather changes, scan, report, return exit code.
+"""End-to-end orchestration: gather changes, scan, filter, report.
 
-The three entry points here (:func:`run_scan`, :func:`run_precommit`,
-:func:`run_prepush`) all follow the same shape — collect added lines, feed
-them to :func:`scan.scan_added_lines`, render the report, and exit ``1`` if
-there are findings. They differ only in where the added lines come from
-(staged diff vs push range).
+All three entry points follow the same pipeline:
+
+    added lines ─→ (1) drop allowlisted paths
+                 ─→ (2) run detector
+                 ─→ (3) drop disabled categories
+                 ─→ (4) drop inline-allowed findings
+                 ─→ render + exit code
+
+Stage 1 is before the detector so we don't pay the ML cost on files we'd
+just discard anyway. Stages 3 and 4 are after because they depend on what
+the detector actually returned.
 """
 
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from typing import TextIO
 
-from git_privacy_filter import gitshell, scan
+from git_privacy_filter import config as config_mod
+from git_privacy_filter import gitshell, inline, scan
+from git_privacy_filter.gitshell import AddedLine
 from git_privacy_filter.report import render_findings
+from git_privacy_filter.scan import Finding
 
 __all__ = ["run_scan", "run_precommit", "run_prepush"]
 
@@ -22,7 +32,8 @@ _ZERO_SHA = "0" * 40  # git pre-push sentinel for "no existing remote ref"
 
 def run_scan() -> int:
     """Scan currently staged changes and report; exit 1 on any findings."""
-    findings = scan.scan_added_lines(gitshell.staged_added_lines())
+    added = gitshell.staged_added_lines()
+    findings = _scan_and_filter(added, repo_root=gitshell.repo_root())
     render_findings(findings)
     return 1 if findings else 0
 
@@ -45,7 +56,8 @@ def run_prepush(stdin: TextIO | None = None) -> int:
     push would introduce.
     """
     stream = stdin if stdin is not None else sys.stdin
-    findings: list[scan.Finding] = []
+    repo_root = gitshell.repo_root()
+    findings: list[Finding] = []
     for raw in stream:
         parts = raw.split()
         if len(parts) < 4:
@@ -57,6 +69,27 @@ def run_prepush(stdin: TextIO | None = None) -> int:
         range_spec = (
             local_sha if remote_sha == _ZERO_SHA else f"{remote_sha}..{local_sha}"
         )
-        findings.extend(scan.scan_added_lines(gitshell.pushed_added_lines(range_spec)))
+        added = gitshell.pushed_added_lines(range_spec)
+        findings.extend(_scan_and_filter(added, repo_root=repo_root))
     render_findings(findings)
     return 1 if findings else 0
+
+
+def _scan_and_filter(added: list[AddedLine], *, repo_root: Path) -> list[Finding]:
+    """Apply the full filter pipeline (stages 1-4) to a bundle of added lines."""
+    cfg = config_mod.load_config(repo_root)
+
+    # (1) Path allowlist — drop allowlisted files before paying the ML cost.
+    added = [ln for ln in added if not cfg.path_allowed(ln.path)]
+
+    # (2) Detector.
+    findings = scan.scan_added_lines(added)
+
+    # (3) Category enable/disable.
+    findings = [f for f in findings if cfg.category_enabled(f.span.label)]
+
+    # (4) Inline markers — parsed from the same added lines the detector saw.
+    allowances = inline.extract_allowances(added)
+    findings = inline.drop_allowed_findings(findings, allowances)
+
+    return findings
