@@ -9,6 +9,10 @@ authors = [
 requires-python = ">=3.11"
 dependencies = [
     "opf",
+    # Explicit torch dep so [tool.uv.sources].torch applies — uv's source
+    # override only kicks in for directly-listed deps, not transitives.
+    # The version floor matches what opf requires.
+    "torch>=2.0",
 ]
 
 [project.scripts]
@@ -18,8 +22,24 @@ git-privacy-filter = "git_privacy_filter:main"
 requires = ["uv_build>=0.11.2,<0.12.0"]
 build-backend = "uv_build"
 
+# CPU-only PyTorch wheels. The default `torch` on PyPI bundles CUDA runtime
+# libraries (nvidia-cudnn, nvidia-cublas, …) — ~1.5-2 GB of extras we don't
+# use because opf's inference runs fine on CPU. `explicit = true` means uv
+# only consults this index for packages whose `[tool.uv.sources]` points at
+# it, not as a general fallback.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
 opf = { git = "https://github.com/openai/privacy-filter", rev = "f7f00ca7fb869683eb732c010299d901457f19c3" }
+# Route torch to the CPU-only index on Linux + Windows, where the default
+# PyPI wheel is CUDA-enabled. macOS's default torch wheel is already
+# CPU-only (Accelerate / MPS), so we leave that platform alone.
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
 
 [dependency-groups]
 dev = [
@@ -36,7 +56,7 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 markers = [
     "integration: tests that exercise the CLI against a temp git repo (mocked opf)",
-    "real_model: tests that load the real ~17 GB opf model — opt-in, not run by default",
+    "real_model: tests that load the real opf model (~2.8 GB) — opt-in, not run by default",
 ]
 # Default to fast tests; opt into real_model with `-m real_model`.
 addopts = "-m 'not real_model'"

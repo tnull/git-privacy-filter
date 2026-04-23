@@ -49,6 +49,53 @@ git-privacy-filter doctor
 are on disk. First run triggers a ~3 GB download from HuggingFace into
 `~/.opf/privacy_filter/`; `doctor --load-model` warms torch caches in addition.
 
+### Install size and CPU-only default
+
+`git-privacy-filter` pins `torch` to the **CPU-only** PyTorch wheels
+(`torch==X.Y.Z+cpu`), routed through `https://download.pytorch.org/whl/cpu`
+via `[tool.uv.sources]` in our `pyproject.toml`. This cuts ~3.7 GB of
+transitive NVIDIA CUDA libraries (`nvidia-cudnn`, `nvidia-cublas`,
+`nvidia-cusolver`, `cuda-toolkit`, `triton`, …) that the default PyPI
+`torch` wheel drags in on Linux.
+
+Rough footprint with the CPU-only default:
+
+| component                | size    |
+|--------------------------|---------|
+| uv tool venv             | ~900 MB |
+| opf model weights        | ~2.8 GB |
+| **total**                | ~3.7 GB |
+
+Versus roughly ~7.5 GB if you install with the default CUDA-enabled
+`torch`.
+
+**GPU users** — if you have an NVIDIA driver and want CUDA acceleration,
+opt in by installing from the CUDA wheel index explicitly:
+
+```bash
+uv tool install \
+    --index https://download.pytorch.org/whl/cu121 \
+    git+https://github.com/<owner>/git-privacy-filter
+```
+
+Or add your own `[tool.uv.sources]` override in a consuming project.
+At runtime our code auto-detects CUDA availability (via
+`torch.cuda.is_available()`) and uses the GPU if present, so no code
+or config change is needed beyond getting CUDA-enabled `torch` into
+the environment. `GIT_PRIVACY_FILTER_DEVICE` is the env-var escape
+hatch if auto-detect picks wrong (accepts `cpu`, `cuda`, or anything
+else opf supports).
+
+**Note for PyPI consumers:** `[tool.uv.sources]` is a uv-only directive;
+`pip install git-privacy-filter` (once we publish) will still pull the
+default CUDA-enabled `torch`. If you're a pip user on a CPU-only machine
+and want the small install, pre-install the CPU wheel:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install git-privacy-filter
+```
+
 ### Via the pre-commit framework
 
 Add to your repo's `.pre-commit-config.yaml`:
