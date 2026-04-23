@@ -1,0 +1,25 @@
+# We dogfood our own hook on this repo. This config points at the working
+# tree rather than a pinned remote rev so changes to .pre-commit-hooks.yaml
+# or src/ are picked up immediately when running `pre-commit run`.
+#
+# Consumers who add git-privacy-filter to their own .pre-commit-config.yaml
+# should instead use a `repo: https://github.com/<owner>/git-privacy-filter`
+# with a pinned `rev:` — see README.md.
+
+repos:
+  - repo: local
+    hooks:
+      - id: git-privacy-filter
+        name: git-privacy-filter — detect PII and credentials (staged)
+        entry: uv run git-privacy-filter precommit
+        language: system
+        stages: [pre-commit]
+        pass_filenames: false
+        require_serial: true
+      - id: git-privacy-filter-push
+        name: git-privacy-filter — detect PII and credentials (push)
+        entry: uv run git-privacy-filter prepush
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        require_serial: true

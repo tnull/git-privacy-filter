@@ -3,39 +3,202 @@
 A git **pre-commit** and **pre-push** hook that scans what you're about to
 commit or push with OpenAI's
 [privacy-filter](https://github.com/openai/privacy-filter) (`opf`) model and
-blocks the operation when it detects PII or credentials — API keys, tokens,
-passwords, emails, addresses, phone numbers, names, dates of birth, account
-numbers, and URLs the model considers private.
+blocks the operation when it detects any of:
 
-## Status
+| category          | covers                                         |
+|-------------------|------------------------------------------------|
+| `account_number`  | bank / card numbers                            |
+| `private_address` | street addresses                               |
+| `private_date`    | birthdates, etc.                               |
+| `private_email`   | email addresses                                |
+| `private_person`  | names                                          |
+| `private_phone`   | phone numbers                                  |
+| `private_url`     | URLs treated as private (e.g. webhooks)        |
+| `secret`          | API keys, tokens, passwords, credentials       |
 
-Under active development. See the commit history for progress; features land
-as separate commits per the plan in the repo's `CLAUDE.md`.
+Unlike regex-based tools (`detect-secrets`, `gitleaks`, `ggshield`), this
+uses opf's learned 1.5 B-param sparse-MoE classifier, so it catches novel
+credential formats and PII the regex rules don't know about — at the cost of
+a ~3 GB first-run model download and ~seconds of per-commit inference.
 
-## Quickstart (once implemented)
+## Install
+
+You need Python 3.11+ and the [`opf`](https://github.com/openai/privacy-filter)
+package available at hook-invocation time. `git-privacy-filter` declares `opf`
+as a dependency, so installing this tool pulls opf with it.
+
+Pick one of:
 
 ```bash
-# one-time install
+# uv users (recommended)
 uv tool install git+https://github.com/<owner>/git-privacy-filter
-git-privacy-filter doctor         # fetches the ~17 GB opf model on first run
 
-# activate in a repo (standalone install path)
-cd /path/to/your/repo
-git-privacy-filter install
+# pipx users
+pipx install git+https://github.com/<owner>/git-privacy-filter
+
+# pre-commit framework users — see "Via the pre-commit framework" below
 ```
 
-Or use it via the [pre-commit framework](https://pre-commit.com):
+Then preflight:
+
+```bash
+git-privacy-filter doctor
+```
+
+`doctor` reports whether `opf` is importable and whether the model weights
+are on disk. First run triggers a ~3 GB download from HuggingFace into
+`~/.opf/privacy_filter/`; `doctor --load-model` warms torch caches in addition.
+
+### Via the pre-commit framework
+
+Add to your repo's `.pre-commit-config.yaml`:
 
 ```yaml
-# .pre-commit-config.yaml
 repos:
   - repo: https://github.com/<owner>/git-privacy-filter
     rev: v0.1.0
     hooks:
-      - id: git-privacy-filter
-      - id: git-privacy-filter-push
+      - id: git-privacy-filter         # runs on every commit
+      - id: git-privacy-filter-push    # runs on every push
 ```
+
+Then `pre-commit install --hook-type pre-commit --hook-type pre-push`.
+
+### Standalone (without the pre-commit framework)
+
+From inside any git repo:
+
+```bash
+git-privacy-filter install
+```
+
+This writes small shell wrappers into the repo's hooks directory (respecting
+`core.hooksPath`) that exec `git-privacy-filter precommit` / `prepush`. A
+magic comment on the second line lets `git-privacy-filter uninstall` safely
+remove *our* hooks while leaving any other hooks you have in place untouched.
+
+## Configure
+
+Drop a `.git-privacy-filter.toml` at your repo root:
+
+```toml
+[allowlist]
+# Skip these paths entirely — the scanner never even runs on them.
+# Useful for test fixtures that intentionally contain credential-like
+# patterns, lockfiles, vendored third-party code, etc.
+paths = [
+    "tests/fixtures/**",
+    "**/*.lock",
+    "vendor/**",
+]
+
+[categories]
+# Optional. Omit both keys to enable all 8 categories.
+# Use EITHER `enabled` OR `disabled`, not both.
+enabled  = ["secret", "private_email"]   # only these two block
+# disabled = ["private_person"]          # or: block everything except these
+```
+
+Malformed config is a hard error, not a silent "revert to defaults" —
+a mistyped `allowlist_paths` that disabled every filter would be the worst
+kind of bug.
+
+### Inline allow markers
+
+For one-off exceptions, annotate the offending line:
+
+```python
+# Bare form — allows all categories on this line:
+AWS_FAKE_KEY = "AKIA..."  # git-privacy-filter: allow
+
+# Category-scoped — allows only `secret` here; private_email on the same
+# line would still block:
+USER_AND_TOKEN = ("alice@example.com", "ghp_...")  # git-privacy-filter: allow secret
+
+# For a line that can't carry a trailing comment (e.g. a generated blob),
+# use the previous line:
+# git-privacy-filter: allow-next-line
+1600_Pennsylvania_Avenue_NW_Washington_DC_20500
+```
+
+Any comment prefix works — `#`, `//`, `--`, `;`, `/*` — we match on the
+`git-privacy-filter:` token, not on the comment syntax.
+
+### Emergency bypass
+
+`git commit --no-verify` skips *all* hooks including this one. Use sparingly;
+there's always a paper trail (the commit exists) but no block.
+
+## Manual scan
+
+```bash
+# Scan the currently staged diff without committing:
+git-privacy-filter scan
+
+# Scan a range of commits (what a pre-push would see):
+# (no CLI flag yet — invoke the pre-push code path directly):
+echo "refs/heads/feature $(git rev-parse HEAD) refs/heads/feature $(git rev-parse origin/main)" \
+    | git-privacy-filter prepush
+```
+
+## Development
+
+Clone + sync:
+
+```bash
+git clone https://github.com/<owner>/git-privacy-filter
+cd git-privacy-filter
+uv sync --group test --group dev
+```
+
+Fast unit tests (the default — mocked opf, milliseconds):
+
+```bash
+uv run pytest
+```
+
+Tier-2 integration tests (tmp git repos, still mocked opf):
+
+```bash
+uv run pytest -m integration
+```
+
+Tier-3 real-model tests (loads the actual ~3 GB model — slow, requires the
+model to be cached, requires opf + torch installed):
+
+```bash
+uv run pytest -m real_model
+```
+
+On a machine without a GPU, set `GIT_PRIVACY_FILTER_TEST_DEVICE=cpu` (the
+default) so torch doesn't try to initialize CUDA.
+
+Lint + format:
+
+```bash
+uv run ruff check
+uv run ruff format
+```
+
+## How it works, briefly
+
+For `git commit`:
+
+1. `git diff --cached -U0 --diff-filter=ACMR` → the lines this commit would
+   add (context and deletions are ignored).
+2. Group additions by path, drop allowlisted paths, join per-file additions
+   with `\n`, feed each file's blob to `opf.OPF.redact(text)` once.
+3. Map each returned span's character offset back to `(file, line, col)` via
+   the per-file line-start table we built during the join.
+4. Drop findings whose category is disabled in config, or whose line has a
+   matching inline allow marker.
+5. Print a `path:line:col [category]` report and exit 1 if anything is left.
+
+For `git push`, step 1 is `git log -p --reverse -U0 <remote_sha>..<local_sha>`
+per ref being pushed, and everything else is the same. A brand-new branch
+(zero `remote_sha`) is scanned as "everything reachable from `local_sha`";
+a branch deletion (zero `local_sha`) is a no-op.
 
 ## License
 
-Apache-2.0 (matches the upstream opf code and model weights).
+Apache-2.0, matching upstream `opf` code and model weights.
