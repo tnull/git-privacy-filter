@@ -69,8 +69,13 @@ Rough footprint with the CPU-only default:
 Versus roughly ~7.5 GB if you install with the default CUDA-enabled
 `torch`.
 
-**GPU users** — if you have an NVIDIA driver and want CUDA acceleration,
-opt in by installing from the CUDA wheel index explicitly:
+**GPU users** — at runtime we auto-detect via `torch.cuda.is_available()`
+(PyTorch exposes both NVIDIA CUDA and AMD ROCm devices under the
+same `cuda` namespace), so once the right `torch` wheel is in the
+environment no code changes are needed. `GIT_PRIVACY_FILTER_DEVICE`
+is the env-var escape hatch if auto-detect picks wrong.
+
+#### NVIDIA / CUDA
 
 ```bash
 uv tool install \
@@ -78,13 +83,51 @@ uv tool install \
     git+https://github.com/<owner>/git-privacy-filter
 ```
 
-Or add your own `[tool.uv.sources]` override in a consuming project.
-At runtime our code auto-detects CUDA availability (via
-`torch.cuda.is_available()`) and uses the GPU if present, so no code
-or config change is needed beyond getting CUDA-enabled `torch` into
-the environment. `GIT_PRIVACY_FILTER_DEVICE` is the env-var escape
-hatch if auto-detect picks wrong (accepts `cpu`, `cuda`, or anything
-else opf supports).
+#### AMD / ROCm
+
+Short version — host side, then Python side.
+
+**Host-side (Fedora 40+, no third-party repos):**
+
+```bash
+sudo dnf install rocminfo rocm-hip rocm-smi rocm-clinfo rocm-opencl
+sudo usermod -aG render,video "$USER"   # log out / back in for groups
+rocminfo | grep -A1 "Marketing Name"    # confirm your GPU shows up
+rpm -q rocm-hip --qf '%{VERSION}\n'     # note the major.minor (e.g. 6.2)
+```
+
+On Ubuntu/Debian: `sudo apt install rocm` reaches roughly the same
+state (AMD's own apt repo is the fallback when distros don't package
+ROCm natively).
+
+**Python-side (in your clone of this repo):**
+
+1. Open `pyproject.toml` and swap the commented `pytorch-rocm` blocks
+   for the active `pytorch-cpu` ones — two places, each clearly
+   marked. Match the `rocm6.x` minor in the index URL to whatever
+   `rpm -q rocm-hip` printed.
+2. Re-resolve and reinstall:
+   ```bash
+   uv lock --upgrade-package torch
+   uv tool install . --reinstall --python 3.12
+   ```
+   `--python 3.12` is currently necessary — the `rocm6.2` torch wheels
+   top out at cp312 as of writing; cp313 isn't published yet.
+3. Verify:
+   ```bash
+   uv run python -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
+   # Expect: 2.X.Y+rocm6.2  True
+   ```
+
+Keep the ROCm edit local / uncommitted — CI and other contributors
+stay on the CPU default.
+
+**Troubleshooting:** if `torch.cuda.is_available()` prints `False`,
+check group membership (`id -nG` should include `render`),
+`/dev/kfd` permissions, and `dmesg | grep amdgpu`. If you see
+`HIP error: no kernel image is available`, your GPU's gfx target
+isn't in the wheel's compiled set — set
+`HSA_OVERRIDE_GFX_VERSION=11.0.0` (RDNA3) or `10.3.0` (RDNA2).
 
 **Note for PyPI consumers:** `[tool.uv.sources]` is a uv-only directive;
 `pip install git-privacy-filter` (once we publish) will still pull the

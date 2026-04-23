@@ -34,6 +34,24 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+# --- AMD / ROCm alternative ------------------------------------------------
+# To route torch through AMD's ROCm wheels instead of the CPU ones:
+#   1. Comment out the `pytorch-cpu` index block above and the
+#      `torch = [ { index = "pytorch-cpu" ... } ]` entry in
+#      [tool.uv.sources] below.
+#   2. Uncomment the `pytorch-rocm` index block and torch entry below.
+#   3. Match the URL's `rocm6.x` minor to your installed ROCm runtime
+#      (`rpm -q rocm-hip --qf '%{VERSION}\n'` on Fedora).
+#   4. `uv lock --upgrade-package torch && uv tool install . --reinstall
+#       --python 3.12` (cp313 wheels aren't on the rocm6.2 index yet).
+# See README.md "AMD GPUs (ROCm)" for the full host-side setup.
+#
+# [[tool.uv.index]]
+# name = "pytorch-rocm"
+# url = "https://download.pytorch.org/whl/rocm6.2"
+# explicit = true
+# ---------------------------------------------------------------------------
+
 [tool.uv.sources]
 opf = { git = "https://github.com/openai/privacy-filter", rev = "f7f00ca7fb869683eb732c010299d901457f19c3" }
 # Route torch to the CPU-only index on Linux + Windows, where the default
@@ -42,6 +60,11 @@ opf = { git = "https://github.com/openai/privacy-filter", rev = "f7f00ca7fb86968
 torch = [
     { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
+# --- AMD ROCm override (paired with the pytorch-rocm index block above) ----
+# torch = [
+#     { index = "pytorch-rocm", marker = "sys_platform == 'linux'" },
+# ]
+# ---------------------------------------------------------------------------
 
 [dependency-groups]
 dev = [
