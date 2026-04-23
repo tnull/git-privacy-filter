@@ -61,7 +61,15 @@ torch = [
     { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
 # --- AMD ROCm override (paired with the pytorch-rocm index block above) ----
+# torch 2.5+rocm6.2 carries a `pytorch-triton-rocm` transitive that also
+# lives only on the pytorch-rocm index; uv's `explicit = true` on that
+# index means we have to map both packages to it, or the resolver
+# complains about triton-rocm being missing.
+#
 # torch = [
+#     { index = "pytorch-rocm", marker = "sys_platform == 'linux'" },
+# ]
+# pytorch-triton-rocm = [
 #     { index = "pytorch-rocm", marker = "sys_platform == 'linux'" },
 # ]
 # ---------------------------------------------------------------------------

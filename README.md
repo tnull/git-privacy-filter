@@ -100,27 +100,54 @@ On Ubuntu/Debian: `sudo apt install rocm` reaches roughly the same
 state (AMD's own apt repo is the fallback when distros don't package
 ROCm natively).
 
-**Python-side (in your clone of this repo):**
+**Python-side — dedicated venv (recommended for ROCm):**
 
-1. Open `pyproject.toml` and swap the commented `pytorch-rocm` blocks
-   for the active `pytorch-cpu` ones — two places, each clearly
-   marked. Match the `rocm6.x` minor in the index URL to whatever
-   `rpm -q rocm-hip` printed.
-2. Re-resolve and reinstall:
-   ```bash
-   uv lock --upgrade-package torch
-   uv tool install . --reinstall --python 3.12
-   ```
-   `--python 3.12` is currently necessary — the `rocm6.2` torch wheels
-   top out at cp312 as of writing; cp313 isn't published yet.
-3. Verify:
-   ```bash
-   uv run python -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
-   # Expect: 2.X.Y+rocm6.2  True
-   ```
+`uv tool install` on this project doesn't work cleanly with the `rocm6.2`
+torch wheels today: those wheels only cover cp39-cp312, and
+`requires-python = ">=3.11"` forces uv's lockfile to also resolve on cp313,
+which has no `rocm6.2` torch wheel. Until the rocm index catches up, use a
+dedicated venv for the ROCm setup instead:
 
-Keep the ROCm edit local / uncommitted — CI and other contributors
-stay on the CPU default.
+```bash
+cd /path/to/git-privacy-filter
+
+# Pin to Python 3.12 (rocm6.2 torch wheels don't exist for 3.13).
+uv venv --python 3.12 .venv-rocm
+source .venv-rocm/bin/activate
+
+# Install torch + its rocm-only transitive straight from the rocm index.
+# Match the rocm6.x minor to whatever `rpm -q rocm-hip` printed.
+uv pip install \
+    --extra-index-url https://download.pytorch.org/whl/rocm6.2 \
+    --index-strategy unsafe-best-match \
+    'torch>=2.5' pytorch-triton-rocm
+
+# Install opf + git-privacy-filter itself (torch is already satisfied).
+uv pip install \
+    --extra-index-url https://download.pytorch.org/whl/rocm6.2 \
+    --index-strategy unsafe-best-match \
+    -e .
+
+# Verify
+python -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
+# Expect: 2.5.1+rocm6.2  True   (PyTorch exposes HIP devices under "cuda")
+```
+
+To use it globally, symlink the venv's binary onto your PATH (or source the
+venv in your shell init):
+
+```bash
+ln -sf "$PWD/.venv-rocm/bin/git-privacy-filter" ~/.local/bin/git-privacy-filter
+```
+
+The hook scripts call plain `git-privacy-filter`, so whichever copy is first
+on `$PATH` wins — the ROCm-venv symlink above takes precedence over any
+previously `uv tool install`-ed CPU version.
+
+The commented `pytorch-rocm` blocks in `pyproject.toml` are kept as a
+reference for when the rocm6.2 index catches up to cp313; at that point
+the `uv tool install --reinstall --python 3.12` flow becomes the cleaner
+path.
 
 **Troubleshooting:** if `torch.cuda.is_available()` prints `False`,
 check group membership (`id -nG` should include `render`),
