@@ -31,6 +31,7 @@ __all__ = [
     "extract_allowances",
 ]
 
+
 @dataclass(frozen=True)
 class InlineAllowance:
     """One inline marker, already resolved to the line it applies to.

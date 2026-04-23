@@ -16,13 +16,13 @@ import pytest
 from git_privacy_filter.cli import build_parser, main
 
 SUBCOMMANDS = ("scan", "precommit", "prepush", "install", "uninstall", "doctor")
-STUB_SUBCOMMANDS = ("doctor",)
 WIRED_SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("scan", "git_privacy_filter.hook.run_scan"),
     ("precommit", "git_privacy_filter.hook.run_precommit"),
     ("prepush", "git_privacy_filter.hook.run_prepush"),
     ("install", "git_privacy_filter.hooks.install"),
     ("uninstall", "git_privacy_filter.hooks.uninstall"),
+    ("doctor", "git_privacy_filter.doctor.doctor"),
 )
 
 
@@ -32,16 +32,6 @@ def test_parser_exposes_all_subcommands() -> None:
         a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
     )
     assert set(subparsers_action.choices) == set(SUBCOMMANDS)
-
-
-@pytest.mark.parametrize("cmd", STUB_SUBCOMMANDS)
-def test_stub_subcommand_prints_unimplemented_and_returns_zero(
-    cmd: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    exit_code = main([cmd])
-    captured = capsys.readouterr()
-    assert exit_code == 0
-    assert f"unimplemented: {cmd}" in captured.err
 
 
 @pytest.mark.parametrize("cmd,target", WIRED_SUBCOMMANDS)

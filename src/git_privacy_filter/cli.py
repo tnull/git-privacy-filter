@@ -1,15 +1,14 @@
 """Command-line interface for git-privacy-filter.
 
-Subcommand dispatch is here; the subcommands themselves are implemented in
-their own modules and wired in as implementations land. For now each one
-prints `unimplemented: <name>` on stderr and exits 0 — enough to prove the
-dispatch shape without committing to behavior we haven't built yet.
+Dispatch-only; each subcommand's real implementation lives in its own module
+and is imported lazily inside the handler so that ``--help`` stays cheap
+(notably: the ``doctor``, ``hook``, and ``scan`` handlers pull in opf-adjacent
+code, which we don't want running for every ``git-privacy-filter --help``).
 """
 
 from __future__ import annotations
 
 import argparse
-import sys
 
 
 def _cmd_scan(_args: argparse.Namespace) -> int:
@@ -42,9 +41,10 @@ def _cmd_uninstall(_args: argparse.Namespace) -> int:
     return uninstall()
 
 
-def _cmd_doctor(_args: argparse.Namespace) -> int:
-    print("unimplemented: doctor", file=sys.stderr)
-    return 0
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    from git_privacy_filter.doctor import doctor
+
+    return doctor(load_model=args.load_model)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -90,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "doctor",
         help="Preflight check: verify opf is installed and the model is cached.",
+    )
+    p.add_argument(
+        "--load-model",
+        action="store_true",
+        help="Additionally instantiate OPF to warm the cache / diagnose load errors.",
     )
     p.set_defaults(func=_cmd_doctor)
 
