@@ -19,4 +19,9 @@ paths = [
     "tests/fixtures/real_model/**",
     "README.md",
     "CLAUDE.md",
+    "CHANGELOG.md",
+    # License files — standard legal text; a copyright line is intentionally
+    # there. Skipping them avoids opf firing on the author identifier.
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
 ]

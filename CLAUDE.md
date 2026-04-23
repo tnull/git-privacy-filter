@@ -29,8 +29,9 @@ many files in a single hook invocation.
 | 2    | `integration`         | seconds     | mocked      | every CI run                   |
 | 3    | `real_model`          | tens of sec | **real**    | nightly CI, opt-in local runs  |
 
-Tier 3 requires the full `opf` model (~17 GB) to be available. Skip it during
-fast dev loops with `uv run pytest -m "not real_model"`.
+Tier 3 requires the `opf` model (~2.8 GB; `original/*` variant only) to be
+available at `~/.opf/privacy_filter/`. Skip it during fast dev loops with
+`uv run pytest -m "not real_model"`.
 
 ## Commit conventions
 
@@ -43,5 +44,15 @@ fast dev loops with `uv run pytest -m "not real_model"`.
 ## Pinning `opf`
 
 The upstream model + code are pinned to a specific commit SHA in
-`pyproject.toml` (under `dependencies`). `doctor` prints the pinned SHA.
-Bump with `uv lock --upgrade-package opf`.
+`pyproject.toml` (under `[tool.uv.sources].opf`). Bump with
+`uv lock --upgrade-package opf`. The nightly `real-model.yml` workflow
+uses the SHA as part of its model cache key, so a bump triggers a
+single fresh download.
+
+## License
+
+Dual-licensed under Apache-2.0 OR MIT. `pyproject.toml` declares both
+via PEP 639 (`license = "Apache-2.0 OR MIT"` + `license-files = [...]`);
+see `LICENSE-APACHE` and `LICENSE-MIT` for the full texts. Contributions
+are accepted under the same dual licensing per the README's
+"Contribution" section.

@@ -248,4 +248,26 @@ a branch deletion (zero `local_sha`) is a no-op.
 
 ## License
 
-Apache-2.0, matching upstream `opf` code and model weights.
+Licensed under either of
+
+- **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE) or
+  <http://www.apache.org/licenses/LICENSE-2.0>)
+- **MIT license** ([LICENSE-MIT](LICENSE-MIT) or
+  <http://opensource.org/licenses/MIT>)
+
+at your option. This is the same dual-licensing convention used by
+`rust-lang/rust`, `lightningdevkit/*`, and most of the Rust ecosystem —
+it lets consumers pick the license that matches their own project's
+licensing obligations.
+
+Upstream `opf` (code and model weights) is Apache-2.0; pulling it in as
+a runtime dependency doesn't change the licensing of our own code, but
+downstream redistributors of a combined work obviously inherit opf's
+Apache-2.0 requirements.
+
+### Contribution
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in the work by you, as defined in the
+Apache-2.0 license, shall be dual-licensed as above, without any
+additional terms or conditions.
