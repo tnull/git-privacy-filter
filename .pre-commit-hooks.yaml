@@ -1,0 +1,4 @@
+# Consumed by https://pre-commit.com when users reference this repo from
+# their .pre-commit-config.yaml. Hook entries will be added in a later
+# commit once the `precommit` and `prepush` CLI subcommands are implemented.
+[]

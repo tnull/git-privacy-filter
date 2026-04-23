@@ -1,0 +1,32 @@
+[project]
+name = "git-privacy-filter"
+version = "0.1.0"
+description = "Git pre-commit + pre-push hook that uses OpenAI's privacy-filter (opf) to block PII and credentials from reaching the repo."
+readme = "README.md"
+authors = [
+    { name = "Elias Rohrer", email = "dev@tnull.de" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "opf",
+]
+
+[project.scripts]
+git-privacy-filter = "git_privacy_filter:main"
+
+[build-system]
+requires = ["uv_build>=0.11.2,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+opf = { git = "https://github.com/openai/privacy-filter", rev = "f7f00ca7fb869683eb732c010299d901457f19c3" }
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.6.0",
+    "ruff>=0.15.11",
+]
+test = [
+    "pytest>=9.0.3",
+    "pytest-mock>=3.15.1",
+]
