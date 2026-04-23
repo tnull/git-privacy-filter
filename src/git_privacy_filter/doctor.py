@@ -59,12 +59,30 @@ def doctor(*, load_model: bool = False, out: TextIO | None = None) -> int:
         )
         ok = False
 
-    if load_model and ok:
+    # --load-model is the user's signal to *also* trigger opf's lazy download
+    # when the cache is empty; gate it on opf being importable, not on the
+    # checkpoint already existing, so running `doctor --load-model` on a fresh
+    # machine actually downloads the weights instead of just reporting
+    # "NOT CACHED" and doing nothing.
+    if load_model and _opf_importable():
         print("", file=stream)
-        print("Loading the model (this may take a few seconds)...", file=stream)
+        cache_missing = not (checkpoint / _EXPECTED_WEIGHTS).is_file()
+        if cache_missing:
+            print(
+                "Model not cached; downloading via opf (~2.8 GB, "
+                "first-run only)...",
+                file=stream,
+            )
+        else:
+            print("Loading the model (this may take a few seconds)...", file=stream)
         error = _try_load_model()
         if error is None:
             print("model:  loaded successfully", file=stream)
+            # A successful load with a previously-empty cache means opf's own
+            # download path ran — the checkpoint now exists, so promote ok
+            # back to True.
+            if cache_missing:
+                ok = True
         else:
             print(f"model:  FAILED TO LOAD: {error}", file=stream)
             ok = False

@@ -77,6 +77,30 @@ def test_load_model_flag_exercises_the_real_loader_hook(tmp_path: Path) -> None:
     assert "loaded successfully" in out.getvalue()
 
 
+def test_load_model_triggers_loader_even_when_cache_is_missing(
+    tmp_path: Path,
+) -> None:
+    """Regression: `doctor --load-model` on a fresh install must call the
+    loader (which triggers opf's lazy download) even though the cache looks
+    empty. Previously the call was gated behind `and ok`, and `ok` was set
+    to False by the "NOT CACHED" branch above — so the loader never ran and
+    the download never happened.
+    """
+    absent = tmp_path / "absent"
+    out = io.StringIO()
+    with (
+        patch.object(doctor, "_opf_importable", return_value=True),
+        patch.object(doctor, "_resolve_checkpoint", return_value=absent),
+        patch.object(doctor, "_try_load_model", return_value=None) as mock_load,
+    ):
+        exit_code = doctor.doctor(load_model=True, out=out)
+    mock_load.assert_called_once()
+    # Load succeeded (our fake returned None); the missing-cache diagnosis
+    # above is superseded by the successful load, so exit 0.
+    assert exit_code == 0
+    assert "downloading via opf" in out.getvalue()
+
+
 def test_load_model_failure_is_reported_and_returns_nonzero(tmp_path: Path) -> None:
     checkpoint = _checkpoint_with_weights(tmp_path)
     out = io.StringIO()
