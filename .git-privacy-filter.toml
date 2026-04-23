@@ -1,0 +1,9 @@
+# Repo-local configuration — applies when git-privacy-filter scans this repo.
+#
+# The tier-3 test fixtures intentionally contain realistic-looking (but
+# documented-as-fake) credential and PII patterns so we can verify opf
+# detects them. We allowlist the directory so our own hook — once enabled
+# on this repo — doesn't block commits that add fixtures.
+
+[allowlist]
+paths = ["tests/fixtures/real_model/**"]

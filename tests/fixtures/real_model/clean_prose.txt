@@ -1,0 +1,10 @@
+The implementation uses a greedy algorithm. For each element in the input
+sequence, the transformation is applied and the result appended to the
+output list. The complexity is linear in the input length.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim
+veniam, quis nostrud exercitation ullamco laboris.
+
+# This comment describes what the code above does.
+# It should not be flagged as containing sensitive content.

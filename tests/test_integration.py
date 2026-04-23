@@ -260,5 +260,3 @@ def test_installed_hook_invokes_our_binary_on_real_git_commit(
     pp = (integration_repo / ".git" / "hooks" / "pre-push").read_text()
     assert "exec git-privacy-filter precommit" in pc
     assert "exec git-privacy-filter prepush" in pp
-
-

@@ -1,0 +1,9 @@
+Invoice #12345
+
+Ship to:
+  Jane Doe
+  1600 Pennsylvania Avenue NW
+  Washington, DC 20500
+  United States
+
+Total: $250.00
