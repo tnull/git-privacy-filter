@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterator
+from typing import Callable, Iterator
 
 import pytest
 
@@ -32,18 +32,25 @@ class FakeOpfResult:
 
 @dataclass
 class FakeOpfRedactor:
-    """Records inputs and returns the spans it was constructed with.
+    """Records inputs and returns deterministic spans.
 
-    Useful for pinning our adaptation layer: if the mapping from opf's
-    ``RedactionResult`` to our :class:`~git_privacy_filter.scan.Span`
-    silently loses a field, a test using this fake catches it.
+    Two knobs for tests:
+
+    * ``spans`` — the same list is returned for every call. Fine for
+      single-file cases.
+    * ``redact_fn`` — if set, takes precedence and lets the test decide the
+      response based on the input text (useful for multi-file scans where
+      each file should produce different spans).
     """
 
-    spans: list[FakeOpfSpan]
+    spans: list[FakeOpfSpan] = field(default_factory=list)
+    redact_fn: Callable[[str], list[FakeOpfSpan]] | None = None
     calls: list[str] = field(default_factory=list)
 
     def redact(self, text: str) -> FakeOpfResult:
         self.calls.append(text)
+        if self.redact_fn is not None:
+            return FakeOpfResult(detected_spans=self.redact_fn(text))
         return FakeOpfResult(detected_spans=list(self.spans))
 
 

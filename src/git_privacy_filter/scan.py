@@ -9,17 +9,30 @@ has to load the real ~17 GB model.
 
 from __future__ import annotations
 
+import bisect
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["Span", "scan_text", "get_redactor", "set_redactor"]
+from git_privacy_filter.gitshell import AddedLine
+
+__all__ = [
+    "Finding",
+    "Span",
+    "get_redactor",
+    "scan_added_lines",
+    "scan_text",
+    "set_redactor",
+]
 
 
 @dataclass(frozen=True, slots=True)
 class Span:
     """A single detected privacy-sensitive span in some input text.
 
-    Offsets are UTF-8 byte indices into the input, matching opf's convention.
+    ``start``/``end`` are character offsets into the input string — matching
+    Python's native string indexing, which is what opf returns. For pure-ASCII
+    content (the common case for code and config files), characters and bytes
+    coincide.
     """
 
     label: str
@@ -27,6 +40,16 @@ class Span:
     end: int
     text: str
     placeholder: str
+
+
+@dataclass(frozen=True, slots=True)
+class Finding:
+    """A :class:`Span` attributed back to the file and line it came from."""
+
+    path: str
+    line_no: int
+    col: int
+    span: Span
 
 
 _redactor: Any = None
@@ -81,3 +104,49 @@ def scan_text(text: str) -> list[Span]:
         )
         for s in result.detected_spans
     ]
+
+
+def scan_added_lines(lines: list[AddedLine]) -> list[Finding]:
+    """Scan every added line and return findings tagged with ``path:line:col``.
+
+    Lines are grouped by path so each file produces one call to the detector
+    (cheaper than one call per line, and also gives opf more context). Per
+    file, the added lines are joined with ``\\n`` into a single blob; the
+    resulting span offsets are then mapped back to the originating
+    :class:`AddedLine` via a per-file line-start table, so a detection in the
+    third added line points at that line's original ``line_no``, not at the
+    byte offset within the joined blob.
+    """
+    findings: list[Finding] = []
+    for path, file_lines in _group_by_path(lines).items():
+        blob, line_starts = _join_with_line_starts(file_lines)
+        for span in scan_text(blob):
+            idx = bisect.bisect_right(line_starts, span.start) - 1
+            line = file_lines[max(idx, 0)]
+            col = span.start - line_starts[max(idx, 0)] + 1
+            findings.append(
+                Finding(path=path, line_no=line.line_no, col=col, span=span)
+            )
+    return findings
+
+
+def _group_by_path(lines: list[AddedLine]) -> dict[str, list[AddedLine]]:
+    """Preserve first-seen order so the output is deterministic per-test."""
+    grouped: dict[str, list[AddedLine]] = {}
+    for ln in lines:
+        grouped.setdefault(ln.path, []).append(ln)
+    return grouped
+
+
+def _join_with_line_starts(
+    file_lines: list[AddedLine],
+) -> tuple[str, list[int]]:
+    """Return the joined blob and the character offset where each line starts."""
+    parts: list[str] = []
+    starts: list[int] = []
+    cursor = 0
+    for ln in file_lines:
+        starts.append(cursor)
+        parts.append(ln.text)
+        cursor += len(ln.text) + 1  # +1 for the "\n" join
+    return "\n".join(parts), starts

@@ -13,18 +13,21 @@ import sys
 
 
 def _cmd_scan(_args: argparse.Namespace) -> int:
-    print("unimplemented: scan", file=sys.stderr)
-    return 0
+    from git_privacy_filter.hook import run_scan
+
+    return run_scan()
 
 
 def _cmd_precommit(_args: argparse.Namespace) -> int:
-    print("unimplemented: precommit", file=sys.stderr)
-    return 0
+    from git_privacy_filter.hook import run_precommit
+
+    return run_precommit()
 
 
 def _cmd_prepush(_args: argparse.Namespace) -> int:
-    print("unimplemented: prepush", file=sys.stderr)
-    return 0
+    from git_privacy_filter.hook import run_prepush
+
+    return run_prepush()
 
 
 def _cmd_install(_args: argparse.Namespace) -> int:
