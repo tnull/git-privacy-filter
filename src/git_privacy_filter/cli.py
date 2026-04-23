@@ -31,13 +31,15 @@ def _cmd_prepush(_args: argparse.Namespace) -> int:
 
 
 def _cmd_install(_args: argparse.Namespace) -> int:
-    print("unimplemented: install", file=sys.stderr)
-    return 0
+    from git_privacy_filter.hooks import install
+
+    return install()
 
 
 def _cmd_uninstall(_args: argparse.Namespace) -> int:
-    print("unimplemented: uninstall", file=sys.stderr)
-    return 0
+    from git_privacy_filter.hooks import uninstall
+
+    return uninstall()
 
 
 def _cmd_doctor(_args: argparse.Namespace) -> int:

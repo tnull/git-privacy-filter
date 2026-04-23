@@ -1,4 +1,26 @@
 # Consumed by https://pre-commit.com when users reference this repo from
-# their .pre-commit-config.yaml. Hook entries will be added in a later
-# commit once the `precommit` and `prepush` CLI subcommands are implemented.
-[]
+# their .pre-commit-config.yaml. Two hooks are exposed: one for the commit
+# stage (scans the staged diff) and one for the push stage (scans the range
+# of commits about to be pushed).
+#
+# Both set `pass_filenames: false` because we drive file selection ourselves
+# via `git diff`/`git log`, and `require_serial: true` because the underlying
+# opf model is loaded once per process and we'd rather keep a single warmed
+# instance than spin up several in parallel.
+
+- id: git-privacy-filter
+  name: Detect PII and credentials in staged changes (opf)
+  entry: git-privacy-filter precommit
+  language: python
+  types: [text]
+  stages: [pre-commit]
+  pass_filenames: false
+  require_serial: true
+
+- id: git-privacy-filter-push
+  name: Detect PII and credentials in commits about to be pushed (opf)
+  entry: git-privacy-filter prepush
+  language: python
+  stages: [pre-push]
+  pass_filenames: false
+  require_serial: true

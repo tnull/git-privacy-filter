@@ -16,11 +16,13 @@ import pytest
 from git_privacy_filter.cli import build_parser, main
 
 SUBCOMMANDS = ("scan", "precommit", "prepush", "install", "uninstall", "doctor")
-STUB_SUBCOMMANDS = ("install", "uninstall", "doctor")
+STUB_SUBCOMMANDS = ("doctor",)
 WIRED_SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("scan", "git_privacy_filter.hook.run_scan"),
     ("precommit", "git_privacy_filter.hook.run_precommit"),
     ("prepush", "git_privacy_filter.hook.run_prepush"),
+    ("install", "git_privacy_filter.hooks.install"),
+    ("uninstall", "git_privacy_filter.hooks.uninstall"),
 )
 
 
